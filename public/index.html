@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="logo.png">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Helal Market">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="description" content="Ürünleri inceleyin, sepetinize ekleyin, siparişinizi WhatsApp ile gönderin.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Çekmeköy Helal Market">
@@ -129,6 +135,18 @@ main{max-width:1100px;margin:0 auto;padding:16px}
 .cat .ic{font-size:30px;line-height:1}
 .cat b{font-size:12.5px;line-height:1.2}
 .cat small{font-size:11px;color:var(--muted)}
+.install{display:flex;align-items:center;gap:12px;background:linear-gradient(135deg,#128c7e,#25a86e);color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:18px}
+.install img{width:42px;height:42px;border-radius:10px;background:#fff;flex:none}
+.install .t{flex:1;font-size:13px;line-height:1.35}
+.install .t b{display:block;font-size:14.5px}
+.install .go{background:#fff;color:#128c7e;font-weight:700;padding:9px 12px;border-radius:10px;font-size:13px;white-space:nowrap}
+.install .no{background:transparent;color:#fff;opacity:.8;font-size:18px;padding:0 2px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:40;display:flex;align-items:flex-end;justify-content:center}
+.modal .box{background:#fff;width:100%;max-width:440px;border-radius:18px 18px 0 0;padding:22px 20px 26px}
+@media(min-width:600px){.modal{align-items:center}.modal .box{border-radius:18px}}
+.modal h3{font-size:18px;margin-bottom:12px}
+.modal ol{padding-left:20px;font-size:14.5px;line-height:1.6}
+.modal ol li{margin-bottom:6px}
 .sort{padding:7px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;font:inherit;font-size:13px}
 .note{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;resize:vertical;min-height:60px}
 .send{background:var(--accent)}
@@ -212,6 +230,7 @@ main{max-width:1100px;margin:0 auto;padding:16px}
 </aside>
 
 <div class="toast hidden" id="toast"></div>
+<div class="modal hidden" id="instModal"><div class="box"><h3 id="instTitle">Ana ekrana ekleyin</h3><div id="instBody"></div><button class="btn" id="instClose">Tamam</button></div></div>
 
 <script>
 // ===== AYARLAR =====
@@ -257,7 +276,7 @@ function imgTag(src, text, i){
 
 // ===== KAYNAK TAKİBİ =====
 // Linke ?k=... ekleyerek siparişin nereden geldiği görülür. Örn: ?k=reklam, ?k=bio, ?k=qr
-const SRC_NAMES={ig:"Instagram",instagram:"Instagram",reklam:"Instagram reklam",igr:"Instagram reklam",bio:"Instagram profil",hikaye:"Instagram hikâye",story:"Instagram hikâye",fb:"Facebook",facebook:"Facebook",google:"Google",harita:"Google Haritalar",qr:"Mağaza QR",wa:"WhatsApp",durum:"WhatsApp Durum"};
+const SRC_NAMES={ig:"Instagram",instagram:"Instagram",reklam:"Instagram reklam",igr:"Instagram reklam",bio:"Instagram profil",hikaye:"Instagram hikâye",story:"Instagram hikâye",fb:"Facebook",facebook:"Facebook",google:"Google",harita:"Google Haritalar",qr:"Mağaza QR",wa:"WhatsApp",durum:"WhatsApp Durum",uygulama:"Ana ekran uygulaması"};
 function detectSource(){
   let s=null;
   try{ const u=new URLSearchParams(location.search); s=u.get("k")||u.get("kaynak")||u.get("utm_source"); }catch(e){}
@@ -315,7 +334,7 @@ function render(){
       <div class="hscroll">${DEALS.slice(0,12).map(card).join("")}</div>` : "";
     const catsHtml = CATS.some(c=>CCOUNT[c.i]) ? `<div class="section-head"><h2>Kategoriler</h2></div>
       <div class="cats">${CATS.filter(c=>CCOUNT[c.i]).map(c=>`<button class="cat" data-cat="${c.i}"><span class="ic">${catIcon(c.name)}</span><b>${esc(c.name)}</b><small>${CCOUNT[c.i]} ürün</small></button>`).join("")}</div>` : "";
-    V.innerHTML=dealsHtml+catsHtml+`<div class="section-head"><h2>Markalar</h2><small>${PRODUCTS.length} ürün</small></div>
+    V.innerHTML=installHtml()+dealsHtml+catsHtml+`<div class="section-head"><h2>Markalar</h2><small>${PRODUCTS.length} ürün</small></div>
       <div class="brands">${order.map(i=>`
         <button class="brand" data-brand="${i}">
           <div class="lg">${i===OTHER?ph("+",7):imgTag(BRANDS[i].logo,BRANDS[i].name,i)}</div>
@@ -483,6 +502,34 @@ $("sendBtn").addEventListener("click",e=>{
     $("foot").classList.add("hidden"); $("sendBar").classList.add("hidden");
   },300);
 });
+
+// ===== ANA EKRANA EKLE (PWA) =====
+let deferredPrompt=null;
+const isStandalone=()=>window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+const UA=navigator.userAgent||"";
+const isIOS=/iPhone|iPad|iPod/i.test(UA)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+const inApp=/Instagram|FBAN|FBAV|FB_IAB|Line\//i.test(UA);
+window.addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); deferredPrompt=e; if(view.type==="brands"&&!$("app").classList.contains("hidden")) render(); });
+window.addEventListener("appinstalled",()=>{ store.set("hm_inst_off",1); deferredPrompt=null; toast("Uygulama eklendi 🎉"); render(); });
+function installHtml(){
+  if(isStandalone()||store.get("hm_inst_off")) return "";
+  return `<div class="install"><img src="icon-192.png" alt=""><div class="t"><b>Uygulamayı ekleyin</b>Bir dokunuşla sipariş verin, ana ekranınızda dursun.</div>
+    <button class="go" data-install>Ekle</button><button class="no" data-install-off aria-label="Kapat">✕</button></div>`;
+}
+function showInst(title,html){ $("instTitle").textContent=title; $("instBody").innerHTML=html; $("instModal").classList.remove("hidden"); }
+$("instClose").onclick=()=>$("instModal").classList.add("hidden");
+$("instModal").onclick=e=>{ if(e.target.id==="instModal") $("instModal").classList.add("hidden"); };
+async function doInstall(){
+  if(deferredPrompt){ deferredPrompt.prompt(); const r=await deferredPrompt.userChoice; deferredPrompt=null; if(r.outcome==="accepted") store.set("hm_inst_off",1); render(); return; }
+  if(inApp) return showInst("Önce tarayıcıda açın",`<ol><li>Sağ üstteki <b>⋯</b> (üç nokta) menüsüne dokunun.</li><li><b>"Tarayıcıda aç"</b> seçeneğini seçin.</li><li>Açılan sayfada tekrar <b>"Ekle"</b> butonuna dokunun.</li></ol>`);
+  if(isIOS) return showInst("iPhone'da ana ekrana ekleme",`<ol><li>Safari'nin altındaki <b>Paylaş</b> simgesine (yukarı ok olan kare ⬆️) dokunun.</li><li>Listeyi kaydırıp <b>"Ana Ekrana Ekle"</b>ye dokunun.</li><li>Sağ üstte <b>"Ekle"</b>ye basın.</li></ol><p class="meta" style="margin:6px 0 0">Safari dışındaki bir tarayıcı kullanıyorsanız linki Safari'de açın.</p>`);
+  showInst("Ana ekrana ekleme",`<ol><li>Tarayıcının sağ üstündeki <b>⋮</b> menüsüne dokunun.</li><li><b>"Ana ekrana ekle"</b> veya <b>"Uygulamayı yükle"</b>yi seçin.</li><li>Onaylamak için <b>"Ekle"</b>ye basın.</li></ol><p class="meta" style="margin:6px 0 0">Bilgisayarda: adres çubuğunun sağındaki <b>yükle</b> simgesine tıklayın.</p>`);
+}
+document.addEventListener("click",e=>{
+  if(e.target.closest("[data-install]")) doInstall();
+  if(e.target.closest("[data-install-off]")){ store.set("hm_inst_off",1); render(); }
+});
+if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 
 let tt; function toast(t){ $("toast").textContent=t; $("toast").classList.remove("hidden"); clearTimeout(tt); tt=setTimeout(()=>$("toast").classList.add("hidden"),1300); }
 
