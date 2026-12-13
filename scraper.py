@@ -17,7 +17,7 @@ STOCK_URL = "/cekmekoy-subesi-urunleri?productTagId=157&pagenumber={}"
 IMG_BASE = BASE + "/images/thumbs/"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public", "data.json")
 DELAY = 0.4          # istekler arası bekleme (siteye yük bindirmemek için)
-MAX_PAGES = 60
+MAX_PAGES = 150
 
 session = requests.Session()
 session.headers["User-Agent"] = "Mozilla/5.0 (compatible; CekmekoyKatalog/1.0)"
@@ -106,6 +106,21 @@ def scrape_brands():
     return brands
 
 
+def scrape_categories():
+    """Üst menüdeki ana kategoriler (alt kategorilerin ürünlerini de içerir)"""
+    soup = get("/")
+    cats, seen = [], set()
+    for a in soup.select("li.root-category-items > a"):
+        href = a.get("href") or ""
+        name = a.get_text(strip=True)
+        if not href.startswith("/") or href in seen or "manufacturer" in href or href == "/":
+            continue
+        seen.add(href)
+        cats.append({"name": name, "href": href})
+    print(f"{len(cats)} kategori bulundu: " + ", ".join(c["name"] for c in cats))
+    return cats
+
+
 def brand_product_ids(href):
     ids = set()
     sep = "&" if "?" in href else "?"
@@ -138,18 +153,33 @@ def main():
             brand_of.setdefault(pid, b["href"])
     print(f"{len(brand_of)} ürün markayla eşleşti")
 
+    try:
+        cats = scrape_categories()
+    except Exception as e:
+        print(f"! Kategoriler alınamadı: {e}", file=sys.stderr)
+        cats = []
+    cat_of = {}
+    for ci, c in enumerate(cats):
+        try:
+            for pid in brand_product_ids(c["href"]):
+                cat_of.setdefault(pid, ci)
+        except Exception as e:
+            print(f"! {c['name']} kategorisi okunamadı: {e}", file=sys.stderr)
+    print(f"{sum(1 for pid in products if pid in cat_of)} ürün kategoriyle eşleşti")
+
     used = [b for b in brands if any(brand_of.get(pid) == b["href"] for pid in products)]
     index = {b["href"]: i for i, b in enumerate(used)}
 
     out_b = [[b["name"], strip_base(b["logo"])] for b in used]
     out_p = []
     for pid, p in products.items():
-        row = [p["id"], p["name"], strip_base(p["img"]).replace("_360.", "~"), index.get(brand_of.get(pid), -1), p["price"]]
-        if p["old"] and p["old"] > p["price"]:
-            row.append(p["old"])
+        old = p["old"] if p["old"] and p["old"] > p["price"] else 0
+        row = [p["id"], p["name"], strip_base(p["img"]).replace("_360.", "~"), index.get(brand_of.get(pid), -1),
+               p["price"], old, cat_of.get(pid, -1)]
         out_p.append(row)
 
-    data = {"updated": datetime.now(timezone.utc).isoformat(timespec="minutes"), "B": out_b, "P": out_p}
+    data = {"updated": datetime.now(timezone.utc).isoformat(timespec="minutes"), "B": out_b,
+            "C": [c["name"] for c in cats], "P": out_p}
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
 
     # Sadece içerik değiştiyse dosyayı yaz (gereksiz güncellemeleri önler)
@@ -159,7 +189,7 @@ def main():
             old = json.load(open(OUT, encoding="utf-8"))
         except Exception:
             old = None
-    if old and old.get("B") == data["B"] and old.get("P") == data["P"]:
+    if old and old.get("B") == data["B"] and old.get("C") == data["C"] and old.get("P") == data["P"]:
         print("Değişiklik yok.")
         return
     with open(OUT, "w", encoding="utf-8") as f:
