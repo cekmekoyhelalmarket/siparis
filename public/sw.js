@@ -1,6 +1,6 @@
 // Çekmeköy Helal Market – basit çevrimdışı destek
 // Sayfa ve ürün listesi her zaman önce internetten alınır (güncel fiyat için), internet yoksa son kayıtlı hali gösterilir.
-const CACHE = "hm-v1";
+const CACHE = "hm-v2";
 const SHELL = ["./", "index.html", "logo.png", "bg.jpg", "icon-192.png", "icon-512.png", "manifest.json"];
 
 self.addEventListener("install", e => {
